@@ -45,6 +45,19 @@ export const TIER_REWARDS = Object.freeze({
     ]),
 });
 
+export function checkCustomStatus(presence, requiredPhrase) {
+    if (!presence) return 'presence_missing';
+    if (!['online', 'idle', 'dnd'].includes(presence.status)) return 'presence_unavailable';
+    if (!Array.isArray(presence.activities)) return 'activities_unavailable';
+
+    const customStatuses = presence.activities.filter(activity => activity.type === 4);
+    if (customStatuses.length === 0) return 'custom_status_missing';
+    return customStatuses.some(activity =>
+        typeof activity.state === 'string'
+        && activity.state.toLocaleLowerCase('en-US') === requiredPhrase.toLocaleLowerCase('en-US'),
+    ) ? 'verified' : 'custom_status_mismatch';
+}
+
 export function customStatusMatches(activities, requiredPhrase) {
     if (!Array.isArray(activities)) return false;
     const normalizedRequired = requiredPhrase.toLocaleLowerCase('en-US');
@@ -56,11 +69,7 @@ export function customStatusMatches(activities, requiredPhrase) {
 }
 
 export function presenceStatusMatches(presence, requiredPhrase) {
-    return Boolean(
-        presence
-        && presence.status !== 'offline'
-        && customStatusMatches(presence.activities, requiredPhrase),
-    );
+    return checkCustomStatus(presence, requiredPhrase) === 'verified';
 }
 
 export function determineTier({

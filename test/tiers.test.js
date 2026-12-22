@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     canUseReward,
+    checkCustomStatus,
     customStatusMatches,
     determineTier,
     hasRequiredTierRole,
@@ -15,6 +16,12 @@ const config = { inviteThreshold: 50, boostThreshold: 5 };
 
 test('custom status requires the exact custom status phrase, ignoring case only', () => {
     const phrase = 'Best MCFA Gen - https://discord.gg/Ezzy9ntzv9';
+    assert.equal(checkCustomStatus(null, phrase), 'presence_missing');
+    assert.equal(checkCustomStatus({ status: 'offline', activities: [] }, phrase), 'presence_unavailable');
+    assert.equal(checkCustomStatus({ status: 'invisible', activities: [] }, phrase), 'presence_unavailable');
+    assert.equal(checkCustomStatus({ status: 'online', activities: [] }, phrase), 'custom_status_missing');
+    assert.equal(checkCustomStatus({ status: 'online', activities: [{ type: 4, state: `${phrase} extra` }] }, phrase), 'custom_status_mismatch');
+    assert.equal(checkCustomStatus({ status: 'online', activities: [{ type: 4, state: phrase.toUpperCase() }] }, phrase), 'verified');
     assert.equal(customStatusMatches([{ type: 4, state: phrase.toUpperCase() }], phrase), true);
     assert.equal(customStatusMatches([{ type: 0, state: phrase }], phrase), false);
     assert.equal(customStatusMatches([{ type: 4, state: `${phrase} extra` }], phrase), false);

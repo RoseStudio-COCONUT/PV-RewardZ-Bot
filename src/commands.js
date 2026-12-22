@@ -21,8 +21,8 @@ import {
     REWARD_LABELS,
     TIER_NAMES,
     TIER_REWARDS,
+    checkCustomStatus,
     hasRequiredTierRole,
-    presenceStatusMatches,
     requiredTierForReward,
 } from './tiers.js';
 
@@ -330,15 +330,34 @@ async function handleStatus(interaction, db, baseConfig) {
         return;
     }
 
+    await deferEphemeral(interaction);
+    try {
+        await interaction.guild.members.fetch({
+            user: [interaction.user.id],
+            withPresences: true,
+            time: 5_000,
+        });
+    } catch (error) {
+        console.warn(`Could not refresh presence for ${interaction.user.id}:`, error.message);
+    }
+
     const presence = interaction.guild.presences.cache.get(interaction.user.id);
-    const passed = presenceStatusMatches(presence, config.statusPhrase);
+    const presenceCheck = checkCustomStatus(presence, config.statusPhrase);
+    const passed = presenceCheck === 'verified';
     db.prepare(`
         INSERT INTO status_attempts (guild_id, user_id, attempted_at, passed, presence_revision)
         VALUES (?, ?, ?, ?, ?)
     `).run(interaction.guildId, interaction.user.id, now, Number(passed), presenceRevision);
 
     if (!passed) {
-        await respond(interaction, `I could not verify the required custom status. Set your Discord **Custom Status** to exactly:\n\`${config.statusPhrase}\`\n\nOnly an available custom-status activity is accepted; usernames, nicknames, About Me, and unavailable presence do not count.`);
+        const explanation = {
+            presence_missing: 'Discord has not sent your current presence to the bot. Confirm that Presence Intent and Server Members Intent are enabled for the application matching this bot token, set your Discord status to Online, Idle, or Do Not Disturb, then change your custom status and wait a few seconds.',
+            presence_unavailable: 'Discord currently reports your presence as offline or invisible. Set your status to Online, Idle, or Do Not Disturb so Discord can share your custom status with the server.',
+            activities_unavailable: 'Discord did not provide activity data for your presence. Confirm the application has Presence Intent enabled, then update your custom status and retry.',
+            custom_status_missing: 'I can see your presence, but Discord did not include a Custom Status activity. Set this in Discord’s Custom Status control; About Me, your username, and your profile bio do not count.',
+            custom_status_mismatch: 'I can see a Custom Status activity, but its text does not exactly match the required phrase. Matching ignores letter case, but not extra or missing characters.',
+        }[presenceCheck] ?? 'Discord did not provide a verifiable Custom Status activity.';
+        await respond(interaction, `${explanation}\n\nRequired Custom Status:\n\`${config.statusPhrase}\``);
         return;
     }
 

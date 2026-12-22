@@ -33,7 +33,7 @@ try {
 }
 
 const config = readBaseConfig();
-if (!config.token) throw new Error('Set DISCORD_TOKEN in the environment or .env file.');
+if (!config.token) throw new Error('Set DISCORD_TOKEN in the generated .env file, then run npm start again.');
 mkdirSync(dirname(config.databasePath), { recursive: true });
 const db = openDatabase(config.databasePath);
 for (const rewardKey of Object.keys(REWARD_COMMAND_TIERS)) {
