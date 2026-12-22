@@ -16,8 +16,6 @@ AUDIT_LOG_CHANNEL_ID=
 STATUS_PHRASE=Best MCFA Gen - https://discord.gg/Ezzy9ntzv9
 INVITE_THRESHOLD=50
 BOOST_THRESHOLD=5
-STATUS_ATTEMPT_LIMIT=3
-STATUS_ATTEMPT_WINDOW_SECONDS=600
 DATABASE_PATH=./data/tiers.sqlite
 STOCK_ENCRYPTION_KEY=${stockKey}
 `;
@@ -29,12 +27,15 @@ STOCK_ENCRYPTION_KEY=${stockKey}
     }
 
     const existing = readFileSync(filePath, 'utf8');
-    const currentKey = existing.match(/^STOCK_ENCRYPTION_KEY=(.*)$/m);
-    if (currentKey?.[1].trim()) return false;
+    const withoutRateLimitSettings = existing
+        .replace(/^STATUS_ATTEMPT_LIMIT=.*(?:\r?\n|$)/gm, '')
+        .replace(/^STATUS_ATTEMPT_WINDOW_SECONDS=.*(?:\r?\n|$)/gm, '');
+    const currentKey = withoutRateLimitSettings.match(/^STOCK_ENCRYPTION_KEY=(.*)$/m);
+    if (currentKey?.[1].trim() && withoutRateLimitSettings === existing) return false;
 
     const updated = currentKey
-        ? existing.replace(/^STOCK_ENCRYPTION_KEY=.*$/m, `STOCK_ENCRYPTION_KEY=${stockKey}`)
-        : `${existing}${existing.endsWith('\n') ? '' : '\n'}STOCK_ENCRYPTION_KEY=${stockKey}\n`;
+        ? withoutRateLimitSettings.replace(/^STOCK_ENCRYPTION_KEY=.*$/m, `STOCK_ENCRYPTION_KEY=${currentKey[1].trim() || stockKey}`)
+        : `${withoutRateLimitSettings}${withoutRateLimitSettings.endsWith('\n') ? '' : '\n'}STOCK_ENCRYPTION_KEY=${stockKey}\n`;
     writeFileSync(filePath, updated, 'utf8');
     return true;
 }

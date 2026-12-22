@@ -51,8 +51,6 @@ const CONFIG_CHOICES = [
     ['statusPhrase', 'Required custom status'],
     ['inviteThreshold', 'Valid invite threshold'],
     ['boostThreshold', 'Tier 3 boost threshold'],
-    ['statusAttemptLimit', 'Status attempts per window'],
-    ['statusAttemptWindowSeconds', 'Status attempt window seconds'],
     ['tier1RoleId', 'Tier 1 role ID'],
     ['tier2RoleId', 'Tier 2 role ID'],
     ['tier3RoleId', 'Tier 3 role ID'],
@@ -319,34 +317,6 @@ async function handleStatus(interaction, db, baseConfig) {
     }
 
     const now = Date.now();
-    const presenceRevision = db.prepare(`
-        SELECT revision FROM presence_state WHERE guild_id = ? AND user_id = ?
-    `).get(interaction.guildId, interaction.user.id)?.revision ?? 0;
-    const windowStart = now - config.statusAttemptWindowSeconds * 1000;
-    const recent = db.prepare(`
-        SELECT COUNT(*) AS count, MIN(attempted_at) AS oldest_at
-        FROM status_attempts
-        WHERE guild_id = ? AND user_id = ? AND attempted_at >= ? AND rate_limited = 0
-    `).get(interaction.guildId, interaction.user.id, windowStart);
-    const lastAttempt = db.prepare(`
-        SELECT presence_revision FROM status_attempts
-        WHERE guild_id = ? AND user_id = ? AND attempted_at >= ? AND rate_limited = 0
-        ORDER BY attempted_at DESC LIMIT 1
-    `).get(interaction.guildId, interaction.user.id, windowStart);
-
-    if (recent.count >= config.statusAttemptLimit
-        && lastAttempt
-        && presenceRevision <= lastAttempt.presence_revision) {
-        const seconds = Math.max(1, Math.ceil((recent.oldest_at + config.statusAttemptWindowSeconds * 1000 - now) / 1000));
-        db.prepare(`
-            INSERT INTO status_attempts
-                (guild_id, user_id, attempted_at, passed, presence_revision, rate_limited)
-            VALUES (?, ?, ?, 0, ?, 1)
-        `).run(interaction.guildId, interaction.user.id, now, presenceRevision);
-        await respond(interaction, `Status checks are rate-limited. Update your Discord custom status to retry now, or wait about ${seconds} seconds.`);
-        return;
-    }
-
     await deferEphemeral(interaction);
     let presence = interaction.guild.presences.cache.get(interaction.user.id);
     let presenceCheck = checkCustomStatus(presence, config.statusPhrase);
@@ -365,9 +335,9 @@ async function handleStatus(interaction, db, baseConfig) {
     }
     const passed = presenceCheck === 'verified';
     db.prepare(`
-        INSERT INTO status_attempts (guild_id, user_id, attempted_at, passed, presence_revision)
-        VALUES (?, ?, ?, ?, ?)
-    `).run(interaction.guildId, interaction.user.id, now, Number(passed), presenceRevision);
+        INSERT INTO status_attempts (guild_id, user_id, attempted_at, passed)
+        VALUES (?, ?, ?, ?)
+    `).run(interaction.guildId, interaction.user.id, now, Number(passed));
 
     if (!passed) {
         const explanation = {
@@ -853,14 +823,4 @@ async function handleStockAddModal(interaction, db, baseConfig) {
     await interaction.editReply(
         `Added ${result.added} ${REWARD_LABELS[rewardKey]} item(s) to encrypted stock. ${result.duplicates} duplicate item(s) were skipped.`,
     );
-}
-
-export function recordPresenceUpdate(db, guildId, userId) {
-    db.prepare(`
-        INSERT INTO presence_state (guild_id, user_id, revision, updated_at)
-        VALUES (?, ?, 1, ?)
-        ON CONFLICT (guild_id, user_id) DO UPDATE SET
-            revision = presence_state.revision + 1,
-            updated_at = excluded.updated_at
-    `).run(guildId, userId, Date.now());
 }

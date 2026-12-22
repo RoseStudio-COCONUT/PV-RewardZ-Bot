@@ -19,7 +19,6 @@ import {
 } from './invites.js';
 import {
     handleInteraction,
-    recordPresenceUpdate,
     registerCommands,
     registerRewardHandler,
 } from './commands.js';
@@ -238,13 +237,6 @@ client.on(Events.GuildMemberUpdate, (_oldMember, newMember) => safely('Member qu
     if (newMember.guild.id === config.guildId && !newMember.user.bot) {
         await synchronizeMember(newMember.guild, newMember);
     }
-}));
-
-client.on(Events.PresenceUpdate, (oldPresence, newPresence) => safely('Presence tracking', async () => {
-    const guildId = newPresence?.guild?.id ?? oldPresence?.guild?.id;
-    const userId = newPresence?.userId ?? oldPresence?.userId;
-    if (!guildId || guildId !== config.guildId || !userId) return;
-    recordPresenceUpdate(db, guildId, userId);
 }));
 
 client.on(Events.InviteCreate, invite => safely('Invite create snapshot', async () => {

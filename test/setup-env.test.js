@@ -25,11 +25,11 @@ test('first setup creates a private .env with a random inventory key and preserv
     assert.equal(ensureEnvFile(envPath), false);
 });
 
-test('setup adds a stock key to an existing .env without changing its settings', t => {
+test('setup adds a stock key, removes obsolete throttle settings, and preserves other .env settings', t => {
     const directory = mkdtempSync(join(tmpdir(), 'pv-rewardz-env-test-'));
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     const envPath = join(directory, '.env');
-    const existing = 'DISCORD_TOKEN=local-value\nSTATUS_PHRASE=custom status\nSTOCK_ENCRYPTION_KEY=\n';
+    const existing = 'DISCORD_TOKEN=local-value\nSTATUS_PHRASE=custom status\nSTATUS_ATTEMPT_LIMIT=3\nSTATUS_ATTEMPT_WINDOW_SECONDS=600\nSTOCK_ENCRYPTION_KEY=\n';
     writeFileSync(envPath, existing, 'utf8');
 
     assert.equal(ensureEnvFile(envPath), true);
@@ -37,4 +37,5 @@ test('setup adds a stock key to an existing .env without changing its settings',
     assert.match(updated, /^DISCORD_TOKEN=local-value$/m);
     assert.match(updated, /^STATUS_PHRASE=custom status$/m);
     assert.match(updated, /^STOCK_ENCRYPTION_KEY=[A-Za-z0-9+/]{43}=$/m);
+    assert.doesNotMatch(updated, /STATUS_ATTEMPT_(LIMIT|WINDOW_SECONDS)/);
 });

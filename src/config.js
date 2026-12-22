@@ -45,14 +45,6 @@ export function readBaseConfig(env = process.env) {
         statusPhrase: env.STATUS_PHRASE || 'Best MCFA Gen - https://discord.gg/Ezzy9ntzv9',
         inviteThreshold: readPositiveInteger(env.INVITE_THRESHOLD || '50', 'INVITE_THRESHOLD'),
         boostThreshold: readPositiveInteger(env.BOOST_THRESHOLD || '5', 'BOOST_THRESHOLD'),
-        statusAttemptLimit: readPositiveInteger(
-            env.STATUS_ATTEMPT_LIMIT || '3',
-            'STATUS_ATTEMPT_LIMIT',
-        ),
-        statusAttemptWindowSeconds: readPositiveInteger(
-            env.STATUS_ATTEMPT_WINDOW_SECONDS || '600',
-            'STATUS_ATTEMPT_WINDOW_SECONDS',
-        ),
         databasePath: isAbsolute(databasePath) ? databasePath : resolve(databasePath),
     });
 }
@@ -63,8 +55,6 @@ const CONFIG_KEYS = new Set([
     'statusPhrase',
     'inviteThreshold',
     'boostThreshold',
-    'statusAttemptLimit',
-    'statusAttemptWindowSeconds',
     'tier1RoleId',
     'tier2RoleId',
     'tier3RoleId',
@@ -97,12 +87,7 @@ export function validateGuildConfig(config) {
     for (const key of ['commandChannelId', 'tier1RoleId', 'tier2RoleId', 'tier3RoleId']) {
         readDiscordId(config[key], key);
     }
-    for (const key of [
-        'inviteThreshold',
-        'boostThreshold',
-        'statusAttemptLimit',
-        'statusAttemptWindowSeconds',
-    ]) {
+    for (const key of ['inviteThreshold', 'boostThreshold']) {
         readPositiveInteger(config[key], key);
     }
     if (typeof config.statusPhrase !== 'string'

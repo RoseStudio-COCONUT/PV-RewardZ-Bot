@@ -17,7 +17,7 @@ test('invite lifecycle persists verified joins, leaves, and unverifiable rejoins
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     const db = openDatabase(join(directory, 'tiers.sqlite'));
     t.after(() => db.close());
-    assert.equal(db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version, 2);
+    assert.equal(db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version, 3);
 
     recordHumanJoin(db, 'guild', 'invitee', { code: 'code', inviterId: 'inviter' }, 1000);
     assert.equal(inviterStats(db, 'guild', 'inviter').valid, 1);
@@ -68,13 +68,41 @@ test('database upgrades an existing version-one installation with the inventory 
     legacyDb.exec(`
         CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
         INSERT INTO schema_migrations (version, applied_at) VALUES (1, 1);
+        CREATE TABLE status_attempts (
+            id INTEGER PRIMARY KEY,
+            guild_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            attempted_at INTEGER NOT NULL,
+            passed INTEGER NOT NULL CHECK (passed IN (0, 1)),
+            presence_revision INTEGER NOT NULL,
+            rate_limited INTEGER NOT NULL DEFAULT 0 CHECK (rate_limited IN (0, 1))
+        );
+        CREATE TABLE presence_state (
+            guild_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            revision INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY (guild_id, user_id)
+        );
+        INSERT INTO status_attempts
+            (guild_id, user_id, attempted_at, passed, presence_revision, rate_limited)
+        VALUES ('guild', 'member', 10, 0, 0, 0), ('guild', 'member', 11, 0, 0, 1);
     `);
     legacyDb.close();
 
     const db = openDatabase(path);
     t.after(() => db.close());
-    assert.equal(db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version, 2);
+    assert.equal(db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get().version, 3);
     assert.ok(db.prepare(`
         SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'inventory_items'
     `).get());
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM status_attempts').get().count, 1);
+    assert.equal(db.prepare(`
+        SELECT COUNT(*) AS count FROM pragma_table_info('status_attempts')
+        WHERE name IN ('presence_revision', 'rate_limited')
+    `).get().count, 0);
+    assert.equal(db.prepare(`
+        SELECT COUNT(*) AS count FROM sqlite_master
+        WHERE type = 'table' AND name = 'presence_state'
+    `).get().count, 0);
 });

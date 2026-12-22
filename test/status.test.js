@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { MessageFlags } from 'discord.js';
 import { openDatabase } from '../src/database.js';
 import { readBaseConfig } from '../src/config.js';
-import { handleInteraction, recordPresenceUpdate } from '../src/commands.js';
+import { handleInteraction } from '../src/commands.js';
 
 function makeInteraction(config) {
     return {
@@ -36,40 +36,33 @@ function makeInteraction(config) {
     };
 }
 
-test('cstatus is ephemeral, rate-limited, records unavailable presence, and permits retry after presence update', async t => {
+test('cstatus stays ephemeral and permits unlimited repeated checks when presence is unavailable', async t => {
     const directory = mkdtempSync(join(tmpdir(), 'pv-rewardz-test-'));
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     const db = openDatabase(join(directory, 'tiers.sqlite'));
     t.after(() => db.close());
     const config = readBaseConfig({});
 
-    for (let attempt = 0; attempt < config.statusAttemptLimit; attempt += 1) {
+    const attempts = 6;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
         const interaction = makeInteraction(config);
         await handleInteraction(interaction, db, config);
         assert.equal(interaction.response.flags, MessageFlags.Ephemeral);
         assert.match(interaction.response.content, /has not sent your current presence/);
+        assert.doesNotMatch(interaction.response.content, /rate-limit/i);
     }
 
-    const limited = makeInteraction(config);
-    await handleInteraction(limited, db, config);
-    assert.match(limited.response.content, /rate-limited/);
+    const repeated = makeInteraction(config);
+    await handleInteraction(repeated, db, config);
+    assert.match(repeated.response.content, /has not sent your current presence/);
+    assert.doesNotMatch(repeated.response.content, /rate-limit/i);
     assert.equal(db.prepare(`
         SELECT COUNT(*) AS count FROM status_attempts
-        WHERE guild_id = ? AND user_id = ? AND rate_limited = 0
-    `).get(config.guildId, limited.user.id).count, config.statusAttemptLimit);
+        WHERE guild_id = ? AND user_id = ?
+    `).get(config.guildId, repeated.user.id).count, attempts + 1);
     assert.equal(db.prepare(`
         SELECT COUNT(*) AS count FROM status_verifications WHERE guild_id = ? AND user_id = ?
-    `).get(config.guildId, limited.user.id).count, 0);
-
-    recordPresenceUpdate(db, config.guildId, limited.user.id);
-    const retried = makeInteraction(config);
-    await handleInteraction(retried, db, config);
-    assert.doesNotMatch(retried.response.content, /rate-limited/);
-    assert.match(retried.response.content, /has not sent your current presence/);
-    assert.equal(db.prepare(`
-        SELECT COUNT(*) AS count FROM status_attempts
-        WHERE guild_id = ? AND user_id = ? AND rate_limited = 0
-    `).get(config.guildId, limited.user.id).count, config.statusAttemptLimit + 1);
+    `).get(config.guildId, repeated.user.id).count, 0);
 });
 
 test('cstatus grants Tier 1 and synchronizes its existing role when the exact live status is visible', async t => {

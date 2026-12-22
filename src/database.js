@@ -177,6 +177,32 @@ export function openDatabase(path) {
             db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (2, ?)')
                 .run(Date.now());
         });
+        currentVersion = 2;
+    }
+
+    if (currentVersion < 3) {
+        transaction(db, () => {
+            db.exec(`
+                CREATE TABLE status_attempts_new (
+                    id INTEGER PRIMARY KEY,
+                    guild_id TEXT NOT NULL,
+                    user_id TEXT NOT NULL,
+                    attempted_at INTEGER NOT NULL,
+                    passed INTEGER NOT NULL CHECK (passed IN (0, 1))
+                );
+                INSERT INTO status_attempts_new (id, guild_id, user_id, attempted_at, passed)
+                    SELECT id, guild_id, user_id, attempted_at, passed
+                    FROM status_attempts
+                    WHERE rate_limited = 0;
+                DROP TABLE status_attempts;
+                ALTER TABLE status_attempts_new RENAME TO status_attempts;
+                CREATE INDEX status_attempts_recent
+                    ON status_attempts (guild_id, user_id, attempted_at DESC);
+                DROP TABLE IF EXISTS presence_state;
+            `);
+            db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (3, ?)')
+                .run(Date.now());
+        });
     }
 
     return db;
