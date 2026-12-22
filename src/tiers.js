@@ -1,0 +1,101 @@
+export const TIER_NAMES = Object.freeze({
+    0: 'No Tier',
+    1: 'Tier 1',
+    2: 'Tier 2',
+    3: 'Tier 3',
+});
+
+export const REWARD_COMMAND_TIERS = Object.freeze({
+    nfa: 1,
+    'xbox-rc': 1,
+    steam: 1,
+    gen: 1,
+    mcfa: 2,
+    'mc-rc': 3,
+    'nitro-links': 3,
+    'mc-ban': 3,
+    'mc-unban': 3,
+});
+
+export const TIER_REWARDS = Object.freeze({
+    1: Object.freeze(['NFA', 'Xbox RC', 'Steam', '/gen']),
+    2: Object.freeze(['Everything in Tier 1', 'MCFA']),
+    3: Object.freeze([
+        'Everything in Tiers 1 and 2',
+        'MC RC',
+        'Nitro Links',
+        'MC Ban',
+        'MC Unban',
+    ]),
+});
+
+export function customStatusMatches(activities, requiredPhrase) {
+    if (!Array.isArray(activities)) return false;
+    const normalizedRequired = requiredPhrase.toLocaleLowerCase('en-US');
+    return activities.some(activity =>
+        activity.type === 4
+        && typeof activity.state === 'string'
+        && activity.state.toLocaleLowerCase('en-US') === normalizedRequired,
+    );
+}
+
+export function presenceStatusMatches(presence, requiredPhrase) {
+    return Boolean(
+        presence
+        && presence.status !== 'offline'
+        && customStatusMatches(presence.activities, requiredPhrase),
+    );
+}
+
+export function determineTier({
+    statusVerified,
+    activeBoost,
+    validInvites,
+    inviteAdjustment = 0,
+    verifiedExtraBoosts = 0,
+    manualTier = 0,
+}, config) {
+    const inviteCount = validInvites + inviteAdjustment;
+    const boostCount = verifiedExtraBoosts + Number(activeBoost);
+    const eligible = {
+        1: statusVerified || manualTier >= 1,
+        2: activeBoost || manualTier >= 2,
+        3: inviteCount >= config.inviteThreshold
+            || boostCount >= config.boostThreshold
+            || manualTier >= 3,
+    };
+
+    return {
+        tier: eligible[3] ? 3 : eligible[2] ? 2 : eligible[1] ? 1 : 0,
+        eligible,
+        inviteCount,
+        boostCount,
+        inviteThreshold: config.inviteThreshold,
+        boostThreshold: config.boostThreshold,
+    };
+}
+
+export function requiredTierForReward(commandName) {
+    return REWARD_COMMAND_TIERS[commandName.toLowerCase()] ?? null;
+}
+
+export function canUseReward(commandName, tier) {
+    const requiredTier = requiredTierForReward(commandName);
+    return requiredTier !== null && tier >= requiredTier;
+}
+
+export function tierRoleMap(config) {
+    return {
+        1: config.tier1RoleId,
+        2: config.tier2RoleId,
+        3: config.tier3RoleId,
+    };
+}
+
+export function hasRequiredTierRole(member, config, requiredTier) {
+    const roles = tierRoleMap(config);
+    for (let tier = requiredTier; tier <= 3; tier += 1) {
+        if (member.roles.cache.has(roles[tier])) return true;
+    }
+    return false;
+}
