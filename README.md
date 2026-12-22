@@ -10,7 +10,7 @@ JavaScript Discord bot for the server tier and rewards qualification system. The
 - Tracks active, attributed human invitees for Tier 3. Bots and ambiguous/unverifiable joins do not count. A leave removes that member from the active invite total; a rejoin is tracked as a new event and only counts if the invite can be unambiguously attributed. Unverifiable joins are stored as flagged events and optionally sent to the configured audit channel.
 - Calculates the highest eligible tier and gives the member exactly that configured tier role. Existing role IDs are used; the bot never creates replacement roles.
 - Persists qualifications, invite snapshots and join/leave history, rate-limit attempts, configuration, and administrator audit events in SQLite.
-- Keeps the reward-command tier policy centralized in `src/tiers.js` and checks both calculated eligibility and the assigned tier role at dispatch time for any matching reward command. Tier 1: NFA, Xbox RC, Steam, `/gen`; Tier 2: MCFA; Tier 3: MC RC, Nitro Links, MC Ban, MC Unban.
+- Keeps the reward-command tier policy centralized in `src/tiers.js` and checks both calculated eligibility and the assigned tier role at dispatch time for any matching reward command. Free/Tier 1: NFA, Xbox RC, Steam, `/gen`; Booster/Tier 2: MCFA plus all Free rewards; Premium/Tier 3: MC RC, Xbox RC, Nitro Links, MCFA, NFA, MC Ban, MC Unban, Steam, plus `/gen` inherited from lower tiers.
 - Sends one DM for an actual tier transition after initial reconciliation; closed DMs are logged and do not break role synchronization.
 
 ### Existing reward handlers

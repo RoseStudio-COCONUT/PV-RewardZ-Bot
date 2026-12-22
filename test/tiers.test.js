@@ -7,6 +7,7 @@ import {
     hasRequiredTierRole,
     presenceStatusMatches,
     requiredTierForReward,
+    TIER_REWARDS,
 } from '../src/tiers.js';
 import { findUnambiguousInviteIncrease } from '../src/invites.js';
 
@@ -73,11 +74,26 @@ test('valid invite threshold excludes unverified joins unless an admin adjustmen
 });
 
 test('reward access uses the centralized command tier map', () => {
+    assert.deepEqual(TIER_REWARDS[1], ['NFA', 'Xbox RC', 'Steam', '/gen']);
+    assert.deepEqual(TIER_REWARDS[2], ['MCFA', 'NFA', 'Xbox RC', 'Steam', '/gen']);
+    assert.deepEqual(TIER_REWARDS[3], [
+        'MC RC',
+        'Xbox RC',
+        'Nitro Links',
+        'MCFA',
+        'NFA',
+        'MC Ban',
+        'MC Unban',
+        'Steam',
+        '/gen',
+    ]);
     assert.equal(requiredTierForReward('gen'), 1);
     assert.equal(requiredTierForReward('MCFA'), 2);
     assert.equal(requiredTierForReward('mc-ban'), 3);
     assert.equal(canUseReward('mcfa', 1), false);
     assert.equal(canUseReward('mcfa', 2), true);
+    assert.equal(canUseReward('mc-rc', 2), false);
+    assert.equal(canUseReward('mc-rc', 3), true);
     assert.equal(canUseReward('unknown', 3), false);
 });
 

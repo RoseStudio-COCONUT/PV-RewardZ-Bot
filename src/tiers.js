@@ -1,8 +1,8 @@
 export const TIER_NAMES = Object.freeze({
     0: 'No Tier',
-    1: 'Tier 1',
-    2: 'Tier 2',
-    3: 'Tier 3',
+    1: 'Free Tier (Tier 1)',
+    2: 'Booster Tier (Tier 2)',
+    3: 'Premium Tier (Tier 3)',
 });
 
 export const REWARD_COMMAND_TIERS = Object.freeze({
@@ -19,13 +19,17 @@ export const REWARD_COMMAND_TIERS = Object.freeze({
 
 export const TIER_REWARDS = Object.freeze({
     1: Object.freeze(['NFA', 'Xbox RC', 'Steam', '/gen']),
-    2: Object.freeze(['Everything in Tier 1', 'MCFA']),
+    2: Object.freeze(['MCFA', 'NFA', 'Xbox RC', 'Steam', '/gen']),
     3: Object.freeze([
-        'Everything in Tiers 1 and 2',
         'MC RC',
+        'Xbox RC',
         'Nitro Links',
+        'MCFA',
+        'NFA',
         'MC Ban',
         'MC Unban',
+        'Steam',
+        '/gen',
     ]),
 });
 

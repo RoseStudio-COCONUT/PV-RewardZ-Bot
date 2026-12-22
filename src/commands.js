@@ -30,9 +30,9 @@ export function registerRewardHandler(commandName, handler) {
 }
 
 const TIER_CHOICES = [
-    { name: 'Tier 1', value: 1 },
-    { name: 'Tier 2', value: 2 },
-    { name: 'Tier 3', value: 3 },
+    { name: 'Free Tier (Tier 1)', value: 1 },
+    { name: 'Booster Tier (Tier 2)', value: 2 },
+    { name: 'Premium Tier (Tier 3)', value: 3 },
 ];
 const CONFIG_CHOICES = [
     ['commandChannelId', 'Member command channel'],
@@ -141,9 +141,9 @@ function tierEmbed(title, state, member, config) {
         .setTitle(title)
         .setDescription(`${member} is currently **${TIER_NAMES[state.tier]}**.`)
         .addFields(
-            { name: 'Tier 1', value: state.statusVerified ? 'Custom status verified' : 'Not verified', inline: true },
-            { name: 'Tier 2', value: state.activeBoost ? 'Active server boost' : 'No active server boost', inline: true },
-            { name: 'Tier 3', value: 'Invite or boost threshold', inline: true },
+            { name: 'Free Tier (Tier 1)', value: state.statusVerified ? 'Custom status verified' : 'Not verified', inline: true },
+            { name: 'Booster Tier (Tier 2)', value: state.activeBoost ? 'Active server boost' : 'No active server boost', inline: true },
+            { name: 'Premium Tier (Tier 3)', value: 'Invite or boost threshold', inline: true },
             { name: 'Valid active invites', value: `${inviteData.valid + inviteData.adjustment}/${config.inviteThreshold}`, inline: true },
             { name: 'Verified boost units', value: `${boosts}/${config.boostThreshold}`, inline: true },
             { name: 'Unverifiable active joins', value: String(inviteData.unverifiable), inline: true },
@@ -164,10 +164,10 @@ function progressEmbed(state, member, config) {
         .setTitle('Tier progress')
         .setDescription(`Progress for ${member}.`)
         .addFields(
-            { name: 'Tier 1 — custom status', value: state.statusVerified ? 'Complete' : `Set your Custom Status exactly to \`${config.statusPhrase}\`, then use /cstatus in <#${config.commandChannelId}>.` },
-            { name: 'Tier 2 — active boost', value: state.activeBoost ? 'Complete — active server boost detected.' : 'Not complete — boost the server to qualify.' },
-            { name: 'Tier 3 — valid human invites', value: `${activeInvites}/${config.inviteThreshold}` },
-            { name: 'Tier 3 — qualifying boosts', value: `${boostProgress}/${config.boostThreshold} (one active boost is detectable; additional units require administrator verification)` },
+            { name: 'Free Tier — custom status', value: state.statusVerified ? 'Complete' : `Set your Custom Status exactly to \`${config.statusPhrase}\`, then use /cstatus in <#${config.commandChannelId}>.` },
+            { name: 'Booster Tier — active boost', value: state.activeBoost ? 'Complete — active server boost detected.' : 'Not complete — boost the server to qualify.' },
+            { name: 'Premium Tier — valid human invites', value: `${activeInvites}/${config.inviteThreshold}` },
+            { name: 'Premium Tier — qualifying boosts', value: `${boostProgress}/${config.boostThreshold} (one active boost is detectable; additional units require administrator verification)` },
         )
         .setFooter({ text: 'Unverifiable joins and bots never count toward the automatic invite total.' });
 }
@@ -192,7 +192,12 @@ function rewardsEmbed(state, member) {
             const available = state.tier >= tier;
             return `• ${item} — ${available ? 'available' : `requires Tier ${requiredTier ?? tier}`}`;
         }).join('\n');
-        return { name: `Tier ${tier}`, value: items };
+        const tierLabel = {
+            1: 'Free Tier (Tier 1)',
+            2: 'Booster Tier (Tier 2)',
+            3: 'Premium Tier (Tier 3)',
+        }[tier];
+        return { name: tierLabel, value: items };
     });
     return new EmbedBuilder()
         .setColor(0x57f287)
