@@ -17,6 +17,18 @@ export const REWARD_COMMAND_TIERS = Object.freeze({
     'mc-unban': 3,
 });
 
+export const REWARD_LABELS = Object.freeze({
+    nfa: 'NFA',
+    'xbox-rc': 'Xbox RC',
+    steam: 'Steam',
+    gen: '/gen',
+    mcfa: 'MCFA',
+    'mc-rc': 'MC RC',
+    'nitro-links': 'Nitro Links',
+    'mc-ban': 'MC Ban',
+    'mc-unban': 'MC Unban',
+});
+
 export const TIER_REWARDS = Object.freeze({
     1: Object.freeze(['NFA', 'Xbox RC', 'Steam', '/gen']),
     2: Object.freeze(['MCFA', 'NFA', 'Xbox RC', 'Steam', '/gen']),

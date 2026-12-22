@@ -1,14 +1,24 @@
 import {
+    ActionRowBuilder,
     EmbedBuilder,
+    ModalBuilder,
     PermissionFlagsBits,
     SlashCommandBuilder,
+    TextInputBuilder,
+    TextInputStyle,
 } from 'discord.js';
 import { loadGuildConfig, saveConfigSetting, transaction, writeAudit } from './database.js';
 import { inviterStats } from './invites.js';
 import { getGuildMember, getMemberTierState, reconcileMember } from './reconcile.js';
 import { parseConfigUpdate, statusPhraseFingerprint, validateGuildConfig } from './config.js';
 import {
+    getStockCounts,
+    insertStockItems,
+    parseStockItems,
+} from './inventory.js';
+import {
     REWARD_COMMAND_TIERS,
+    REWARD_LABELS,
     TIER_NAMES,
     TIER_REWARDS,
     hasRequiredTierRole,
@@ -46,6 +56,8 @@ const CONFIG_CHOICES = [
     ['tier2RoleId', 'Tier 2 role ID'],
     ['tier3RoleId', 'Tier 3 role ID'],
 ].map(([value, name]) => ({ name, value }));
+const REWARD_CHOICES = Object.entries(REWARD_LABELS)
+    .map(([value, name]) => ({ name, value }));
 
 function command(name, description) {
     return new SlashCommandBuilder().setName(name).setDescription(description);
@@ -101,6 +113,14 @@ function createAdminCommand() {
         .addUserOption(option => option.setName('user').setDescription('Member').setRequired(true))
         .addStringOption(option => option.setName('reason').setDescription('Reason for reset').setMinLength(8).setMaxLength(300).setRequired(true))
         .addBooleanOption(option => option.setName('confirm').setDescription('Confirm this destructive reset').setRequired(true)));
+    builder.addSubcommand(sub => sub
+        .setName('stock-add')
+        .setDescription('Open a private form to add encrypted reward stock')
+        .addStringOption(option => option.setName('reward').setDescription('Reward type').addChoices(...REWARD_CHOICES).setRequired(true)));
+    builder.addSubcommand(sub => sub
+        .setName('stock-count')
+        .setDescription('View available reward stock counts')
+        .addStringOption(option => option.setName('reward').setDescription('Reward type (omit for all)').addChoices(...REWARD_CHOICES).setRequired(false)));
     return builder;
 }
 
@@ -109,6 +129,8 @@ export const commandDefinitions = [
     command('tier', 'View your tier, qualification, progress, and reward commands').toJSON(),
     command('tierprogress', 'View detailed invite and boost progress').toJSON(),
     command('tierrewards', 'View tier rewards and command requirements').toJSON(),
+    ...Object.entries(REWARD_LABELS).map(([name, label]) =>
+        command(name, `Claim one ${label} reward from available stock`).toJSON()),
     createAdminCommand().toJSON(),
 ];
 
@@ -225,8 +247,8 @@ function isAdmin(interaction) {
 }
 
 async function writeAdminAudit(db, interaction, action, targetId, details, baseConfig, mutation = () => {}) {
-    transaction(db, () => {
-        mutation();
+    const result = transaction(db, () => {
+        const mutationResult = mutation();
         writeAudit(db, {
             guildId: interaction.guildId,
             actorId: interaction.user.id,
@@ -234,10 +256,11 @@ async function writeAdminAudit(db, interaction, action, targetId, details, baseC
             action,
             details,
         });
+        return mutationResult;
     });
 
     const config = loadGuildConfig(db, interaction.guildId, baseConfig);
-    if (!config.auditLogChannelId) return;
+    if (!config.auditLogChannelId) return result;
     try {
         const channel = await interaction.guild.channels.fetch(config.auditLogChannelId);
         if (!channel?.isTextBased()) {
@@ -252,10 +275,11 @@ async function writeAdminAudit(db, interaction, action, targetId, details, baseC
                 { name: 'Details', value: JSON.stringify(details).slice(0, 1000) },
             )
             .setTimestamp();
-        await channel.send({ embeds: [embed] });
+        await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
     } catch (error) {
         console.error(`Audit log channel delivery failed for ${action}:`, error);
     }
+    return result;
 }
 
 async function reconcileAfterAdminChange(interaction, db, member, baseConfig) {
@@ -614,6 +638,61 @@ async function handleAdmin(interaction, db, baseConfig) {
         const updated = await reconcileAfterAdminChange(interaction, db, member, baseConfig);
         if (!updated) return;
         await respond(interaction, `Reset manual grants, status verification, and corrections for ${target}. Observed invite history was preserved. Current tier: **${TIER_NAMES[updated.tier]}**.`);
+        return;
+    }
+
+    if (subcommand === 'stock-add') {
+        const rewardKey = interaction.options.getString('reward', true);
+        if (!Object.hasOwn(REWARD_COMMAND_TIERS, rewardKey)) {
+            throw new Error('Choose a supported reward type.');
+        }
+        const modal = new ModalBuilder()
+            .setCustomId(`tieradmin:stock-add:${rewardKey}`)
+            .setTitle(`Add ${REWARD_LABELS[rewardKey]} stock`)
+            .addComponents(
+                new ActionRowBuilder().addComponents(
+                    new TextInputBuilder()
+                        .setCustomId('items')
+                        .setLabel('One reward item per line')
+                        .setStyle(TextInputStyle.Paragraph)
+                        .setMinLength(1)
+                        .setMaxLength(4000)
+                        .setRequired(true),
+                ),
+                new ActionRowBuilder().addComponents(
+                    new TextInputBuilder()
+                        .setCustomId('reason')
+                        .setLabel('Reason or source')
+                        .setStyle(TextInputStyle.Short)
+                        .setMinLength(8)
+                        .setMaxLength(300)
+                        .setRequired(true),
+                ),
+                new ActionRowBuilder().addComponents(
+                    new TextInputBuilder()
+                        .setCustomId('confirm')
+                        .setLabel('Type ADD to confirm this stock import')
+                        .setStyle(TextInputStyle.Short)
+                        .setMinLength(3)
+                        .setMaxLength(3)
+                        .setRequired(true),
+                ),
+            );
+        await interaction.showModal(modal);
+        return;
+    }
+
+    if (subcommand === 'stock-count') {
+        await deferEphemeral(interaction);
+        const rewardKey = interaction.options.getString('reward');
+        const counts = getStockCounts(db, interaction.guildId);
+        await writeAdminAudit(db, interaction, 'reward_stock_count_viewed', null, {
+            reward: rewardKey ?? 'all',
+        }, baseConfig);
+        const rows = rewardKey
+            ? [[REWARD_LABELS[rewardKey], counts[rewardKey]]]
+            : Object.entries(counts).map(([key, count]) => [REWARD_LABELS[key], count]);
+        await respond(interaction, `Available reward stock:\n${rows.map(([label, count]) => `• ${label}: **${count}**`).join('\n')}`);
     }
 }
 
@@ -637,6 +716,10 @@ async function handlePublicTierCommand(interaction, db, baseConfig) {
 }
 
 export async function handleInteraction(interaction, db, baseConfig) {
+    if (typeof interaction.isModalSubmit === 'function' && interaction.isModalSubmit()) {
+        await handleStockAddModal(interaction, db, baseConfig);
+        return;
+    }
     if (!interaction.isChatInputCommand() || interaction.guildId !== baseConfig.guildId) return;
 
     if (interaction.commandName === 'cstatus') {
@@ -654,9 +737,13 @@ export async function handleInteraction(interaction, db, baseConfig) {
 
     const requiredTier = requiredTierForReward(interaction.commandName);
     if (requiredTier !== null) {
+        const config = loadGuildConfig(db, interaction.guildId, baseConfig);
+        if (interaction.channelId !== config.commandChannelId) {
+            await respond(interaction, `Use reward commands only in <#${config.commandChannelId}>.`);
+            return;
+        }
         await deferEphemeral(interaction);
         const member = await getGuildMember(interaction.guild, interaction.user.id);
-        const config = loadGuildConfig(db, interaction.guildId, baseConfig);
         const state = getMemberTierState(db, interaction.guildId, member, config);
         if (state.tier < requiredTier) {
             await respond(interaction, `This reward command requires Tier ${requiredTier}. Your current tier is ${TIER_NAMES[state.tier]}.`);
@@ -673,6 +760,57 @@ export async function handleInteraction(interaction, db, baseConfig) {
         }
         await handler(interaction, { db, member, tierState: state, config });
     }
+}
+
+async function handleStockAddModal(interaction, db, baseConfig) {
+    const match = /^tieradmin:stock-add:([a-z0-9-]+)$/.exec(interaction.customId);
+    if (!match || interaction.guildId !== baseConfig.guildId) return;
+    const rewardKey = match[1];
+    if (!Object.hasOwn(REWARD_COMMAND_TIERS, rewardKey)) return;
+    if (!isAdmin(interaction)) {
+        transaction(db, () => writeAudit(db, {
+            guildId: interaction.guildId,
+            actorId: interaction.user.id,
+            action: 'admin_command_denied',
+            details: { subcommand: 'stock-add-modal' },
+        }));
+        await interaction.reply({
+            content: 'This action is restricted to server administrators.',
+            ephemeral: true,
+        });
+        return;
+    }
+    if (interaction.fields.getTextInputValue('confirm') !== 'ADD') {
+        await interaction.reply({
+            content: 'No stock was added. The confirmation field must contain exactly `ADD`.',
+            ephemeral: true,
+        });
+        return;
+    }
+    const items = parseStockItems(interaction.fields.getTextInputValue('items'));
+    const reason = interaction.fields.getTextInputValue('reason');
+    await interaction.deferReply({ ephemeral: true });
+    let result;
+    await writeAdminAudit(
+        db,
+        interaction,
+        'reward_stock_added',
+        null,
+        { reward: rewardKey, itemCount: items.length, reason },
+        baseConfig,
+        () => {
+            result = insertStockItems(db, {
+                guildId: interaction.guildId,
+                rewardKey,
+                items,
+                addedBy: interaction.user.id,
+                encryptionKey: baseConfig.stockEncryptionKey,
+            });
+        },
+    );
+    await interaction.editReply(
+        `Added ${result.added} ${REWARD_LABELS[rewardKey]} item(s) to encrypted stock. ${result.duplicates} duplicate item(s) were skipped.`,
+    );
 }
 
 export function recordPresenceUpdate(db, guildId, userId) {

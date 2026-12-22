@@ -16,7 +16,7 @@ export function openDatabase(path) {
         );
     `);
 
-    const currentVersion = db.prepare(`
+    let currentVersion = db.prepare(`
         SELECT MAX(version) AS version FROM schema_migrations
     `).get().version ?? 0;
     if (currentVersion < 1) {
@@ -148,6 +148,33 @@ export function openDatabase(path) {
             ON audit_log (guild_id, created_at DESC);
             `);
             db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (1, ?)')
+                .run(Date.now());
+        });
+        currentVersion = 1;
+    }
+
+    if (currentVersion < 2) {
+        transaction(db, () => {
+            db.exec(`
+                CREATE TABLE IF NOT EXISTS inventory_items (
+                    id INTEGER PRIMARY KEY,
+                    guild_id TEXT NOT NULL,
+                    reward_key TEXT NOT NULL,
+                    ciphertext BLOB NOT NULL,
+                    nonce BLOB NOT NULL,
+                    auth_tag BLOB NOT NULL,
+                    fingerprint BLOB NOT NULL,
+                    added_by TEXT NOT NULL,
+                    added_at INTEGER NOT NULL,
+                    claimed_by TEXT,
+                    claimed_at INTEGER,
+                    UNIQUE (guild_id, reward_key, fingerprint)
+                );
+                CREATE INDEX IF NOT EXISTS inventory_available
+                    ON inventory_items (guild_id, reward_key, id)
+                    WHERE claimed_by IS NULL;
+            `);
+            db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (2, ?)')
                 .run(Date.now());
         });
     }

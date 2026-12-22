@@ -16,8 +16,15 @@ import {
     recordMemberLeave,
     reconcileInviteMembers,
 } from './invites.js';
-import { registerCommands, handleInteraction, recordPresenceUpdate } from './commands.js';
+import {
+    handleInteraction,
+    recordPresenceUpdate,
+    registerCommands,
+    registerRewardHandler,
+} from './commands.js';
+import { createRewardClaimHandler } from './inventory.js';
 import { reconcileMember } from './reconcile.js';
+import { REWARD_COMMAND_TIERS } from './tiers.js';
 
 try {
     process.loadEnvFile();
@@ -29,6 +36,9 @@ const config = readBaseConfig();
 if (!config.token) throw new Error('Set DISCORD_TOKEN in the environment or .env file.');
 mkdirSync(dirname(config.databasePath), { recursive: true });
 const db = openDatabase(config.databasePath);
+for (const rewardKey of Object.keys(REWARD_COMMAND_TIERS)) {
+    registerRewardHandler(rewardKey, createRewardClaimHandler(rewardKey, config.stockEncryptionKey));
+}
 
 const client = new Client({
     intents: [
@@ -124,7 +134,7 @@ client.once(Events.ClientReady, readyClient => safely('Startup reconciliation', 
         console.error('Invite tracking is unavailable until the bot has View Audit Log/Manage Guild invite access:', error);
     }
 
-    await guild.members.fetch();
+    const members = await guild.members.fetch();
     const departedInvitees = await enqueueInviteTask(guild.id, () => {
         const activeHumans = new Set([...guild.members.cache.values()]
             .filter(member => !member.user.bot)

@@ -10,12 +10,17 @@ JavaScript Discord bot for the server tier and rewards qualification system. The
 - Tracks active, attributed human invitees for Tier 3. Bots and ambiguous/unverifiable joins do not count. A leave removes that member from the active invite total; a rejoin is tracked as a new event and only counts if the invite can be unambiguously attributed. Unverifiable joins are stored as flagged events and optionally sent to the configured audit channel.
 - Calculates the highest eligible tier and gives the member exactly that configured tier role. Existing role IDs are used; the bot never creates replacement roles.
 - Persists qualifications, invite snapshots and join/leave history, rate-limit attempts, configuration, and administrator audit events in SQLite.
-- Keeps the reward-command tier policy centralized in `src/tiers.js` and checks both calculated eligibility and the assigned tier role at dispatch time for any matching reward command. Free/Tier 1: NFA, Xbox RC, Steam, `/gen`; Booster/Tier 2: MCFA plus all Free rewards; Premium/Tier 3: MC RC, Xbox RC, Nitro Links, MCFA, NFA, MC Ban, MC Unban, Steam, plus `/gen` inherited from lower tiers.
+- Keeps the reward-command tier policy centralized in `src/tiers.js` and checks both calculated eligibility and the assigned tier role at dispatch time. Stock-backed commands deliver one available item ephemerally; administrators add stock with `/tieradmin stock-add`.
+- Stores reward stock encrypted in SQLite using AES-256-GCM. Duplicate items are detected with a keyed fingerprint, and raw stock contents are excluded from audit records and logs.
 - Sends one DM for an actual tier transition after initial reconciliation; closed DMs are logged and do not break role synchronization.
 
-### Existing reward handlers
+### Rewards and stock inventory
 
-The supplied `PV-RewardZ-Bot` repository was a one-file initial commit and had **no reward command handlers or account/money delivery code**. This implementation deliberately does not fabricate those operations or register fake reward commands. Add each real handler with `registerRewardHandler(commandName, handler)` from `src/commands.js`; the dispatcher then verifies current eligibility and the actual tier role before invoking it. If those handlers live in a different repository, they must be integrated there to make the actual rewards executable.
+The repository originally had no reward delivery handlers. The bot now registers stock-backed `/nfa`, `/xbox-rc`, `/steam`, `/gen`, `/mcfa`, `/mc-rc`, `/nitro-links`, `/mc-ban`, and `/mc-unban` commands. Each checks current tier eligibility and the actual assigned tier role before returning one item privately. Free/Tier 1 includes NFA, Xbox RC, Steam, and `/gen`; Booster/Tier 2 adds MCFA and inherits Free rewards; Premium/Tier 3 adds MC RC, Nitro Links, MC Ban, and MC Unban and inherits all lower-tier rewards. Stock entries are delivered as text exactly as entered; the bot does not itself create accounts, generate codes, or perform Minecraft bans.
+
+Administrators can use `/tieradmin stock-add reward:<type>` to open a private modal and add up to 20 newline-separated items, and `/tieradmin stock-count` to view remaining counts. Stock values are entered in the modal rather than slash-command options, so credentials are not exposed in a public command invocation. Duplicate values for the same reward type and server are skipped. Claims are ephemeral; audit records contain the reward type, counts, administrator, reason, and claim metadata, never the reward contents. A claimed item is consumed transactionally before delivery to prevent it being issued twice. If Discord fails while delivering a claim, check the `reward_claimed` audit entry before manually re-adding any item.
+
+Set `STOCK_ENCRYPTION_KEY` in the private `.env` file. Generate a key with `openssl rand -base64 32`. Back up this key separately from the SQLite database: stock cannot be decrypted if the key is lost, and changing the key makes existing stock unreadable. The bot does not provide key rotation; migrate the inventory while the old key is available if rotating it. Keep `.env` and the database directory private.
 
 ## Discord/API limitations
 
@@ -45,6 +50,7 @@ The supplied `PV-RewardZ-Bot` repository was a one-file initial commit and had *
    - Tier 3 role: `1579861968771227659`
 
    Keep `.env` private; it is ignored by Git. Other environment settings and thresholds are documented in `.env.example`.
+   Generate and set `STOCK_ENCRYPTION_KEY` as described above before adding inventory.
 4. In the Discord Developer Portal, enable the privileged **Server Members** and **Presence** intents. Invite the bot with `bot` and `applications.commands` scopes plus **Manage Roles** and **Manage Server** permissions. Put the bot's role above the three existing tier roles.
 5. Start the bot:
 
@@ -62,8 +68,9 @@ Member commands are ephemeral and restricted to the configured member channel:
 - `/tier` — current tier, rewards, requirements, and qualification status.
 - `/tierprogress` — invite and boost progress.
 - `/tierrewards` — reward catalog and the tier required by each reward command.
+- `/nfa`, `/xbox-rc`, `/steam`, `/gen`, `/mcfa`, `/mc-rc`, `/nitro-links`, `/mc-ban`, `/mc-unban` — privately claim one available stock item, if eligible.
 
-`/tieradmin` is restricted to members with the Discord **Administrator** permission. Subcommands include `check`, confirmed `set`, `remove`, `invites` and `boosts` adjustments, `sync` (one member or server), confirmed persistent `config`, and confirmed `reset`. Qualification-changing and destructive actions require explicit confirmation and a reason where applicable. Admin actions are recorded atomically with database changes in SQLite and optionally sent to `AUDIT_LOG_CHANNEL_ID`. Configuration updates take effect without source edits or a restart; changing qualification thresholds, the status phrase, or role IDs automatically reconciles current members. Reset clears manual grants, status verification, and corrections while retaining observed invite history and attempt records.
+`/tieradmin` is restricted to members with the Discord **Administrator** permission. Subcommands include `check`, confirmed `set`, `remove`, `invites` and `boosts` adjustments, `sync` (one member or server), confirmed persistent `config`, confirmed `reset`, `stock-add`, and `stock-count`. Qualification-changing and destructive actions require explicit confirmation and a reason where applicable. Admin actions are recorded atomically with database changes in SQLite and optionally sent to `AUDIT_LOG_CHANNEL_ID`. Configuration updates take effect without source edits or a restart; changing qualification thresholds, the status phrase, or role IDs automatically reconciles current members. Reset clears manual grants, status verification, and corrections while retaining observed invite history and attempt records.
 
 ## Tests
 

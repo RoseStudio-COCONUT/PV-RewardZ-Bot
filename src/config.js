@@ -23,6 +23,7 @@ export function readBaseConfig(env = process.env) {
 
     return validateGuildConfig({
         token: env.DISCORD_TOKEN,
+        stockEncryptionKey: env.STOCK_ENCRYPTION_KEY || '',
         guildId: readDiscordId(env.GUILD_ID || '1579432939949658233', 'GUILD_ID'),
         commandChannelId: readDiscordId(
             env.COMMAND_CHANNEL_ID || '1583891837180186718',
