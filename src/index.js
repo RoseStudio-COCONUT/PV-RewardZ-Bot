@@ -5,6 +5,7 @@ import {
     EmbedBuilder,
     Events,
     GatewayIntentBits,
+    MessageFlags,
 } from 'discord.js';
 import { readBaseConfig, validateGuildConfig } from './config.js';
 import { loadGuildConfig, openDatabase, transaction, writeAudit } from './database.js';
@@ -168,9 +169,9 @@ client.on(Events.InteractionCreate, async interaction => {
         const content = `The command could not be completed: ${error.message}`;
         try {
             if (interaction.deferred || interaction.replied) {
-                await interaction.followUp({ content, ephemeral: true });
+                await interaction.followUp({ content, flags: MessageFlags.Ephemeral });
             } else {
-                await interaction.reply({ content, ephemeral: true });
+                await interaction.reply({ content, flags: MessageFlags.Ephemeral });
             }
         } catch (replyError) {
             console.error('Could not report slash command failure to the member:', replyError);

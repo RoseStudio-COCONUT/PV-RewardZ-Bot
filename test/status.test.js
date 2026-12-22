@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { MessageFlags } from 'discord.js';
 import { openDatabase } from '../src/database.js';
 import { readBaseConfig } from '../src/config.js';
 import { handleInteraction, recordPresenceUpdate } from '../src/commands.js';
@@ -45,7 +46,7 @@ test('cstatus is ephemeral, rate-limited, records unavailable presence, and perm
     for (let attempt = 0; attempt < config.statusAttemptLimit; attempt += 1) {
         const interaction = makeInteraction(config);
         await handleInteraction(interaction, db, config);
-        assert.equal(interaction.response.ephemeral, true);
+        assert.equal(interaction.response.flags, MessageFlags.Ephemeral);
         assert.match(interaction.response.content, /has not sent your current presence/);
     }
 
@@ -124,7 +125,7 @@ test('cstatus grants Tier 1 and synchronizes its existing role when the exact li
     await handleInteraction(interaction, db, config);
 
     assert.match(interaction.response.content, /Custom status verified/);
-    assert.equal(interaction.response.ephemeral, true);
+    assert.equal(interaction.response.flags, MessageFlags.Ephemeral);
     assert.equal(member.roles.cache.has(config.tier1RoleId), true);
     assert.deepEqual(guild.presenceFetchOptions, {
         user: [userId],

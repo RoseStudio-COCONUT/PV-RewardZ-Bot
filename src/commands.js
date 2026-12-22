@@ -1,6 +1,7 @@
 import {
     ActionRowBuilder,
     EmbedBuilder,
+    MessageFlags,
     ModalBuilder,
     PermissionFlagsBits,
     SlashCommandBuilder,
@@ -247,7 +248,7 @@ function rewardsEmbed(state, member) {
 
 async function deferEphemeral(interaction) {
     if (!interaction.deferred && !interaction.replied) {
-        await interaction.deferReply({ ephemeral: true });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     }
 }
 
@@ -255,7 +256,7 @@ async function respond(interaction, content, embeds = []) {
     if (interaction.deferred || interaction.replied) {
         return interaction.editReply({ content, embeds });
     }
-    return interaction.reply({ content, embeds, ephemeral: true });
+    return interaction.reply({ content, embeds, flags: MessageFlags.Ephemeral });
 }
 
 function isAdmin(interaction) {
@@ -814,20 +815,20 @@ async function handleStockAddModal(interaction, db, baseConfig) {
         }));
         await interaction.reply({
             content: 'This action is restricted to server administrators.',
-            ephemeral: true,
+            flags: MessageFlags.Ephemeral,
         });
         return;
     }
     if (interaction.fields.getTextInputValue('confirm') !== 'ADD') {
         await interaction.reply({
             content: 'No stock was added. The confirmation field must contain exactly `ADD`.',
-            ephemeral: true,
+            flags: MessageFlags.Ephemeral,
         });
         return;
     }
     const items = parseStockItems(interaction.fields.getTextInputValue('items'));
     const reason = interaction.fields.getTextInputValue('reason');
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     let result;
     await writeAdminAudit(
         db,
