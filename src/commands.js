@@ -348,18 +348,21 @@ async function handleStatus(interaction, db, baseConfig) {
     }
 
     await deferEphemeral(interaction);
-    try {
-        await interaction.guild.members.fetch({
-            user: [interaction.user.id],
-            withPresences: true,
-            time: 5_000,
-        });
-    } catch (error) {
-        console.warn(`Could not refresh presence for ${interaction.user.id}:`, error.message);
+    let presence = interaction.guild.presences.cache.get(interaction.user.id);
+    let presenceCheck = checkCustomStatus(presence, config.statusPhrase);
+    if (presenceCheck !== 'verified') {
+        try {
+            await interaction.guild.members.fetch({
+                user: [interaction.user.id],
+                withPresences: true,
+                time: 5_000,
+            });
+        } catch (error) {
+            console.warn(`Could not refresh presence for ${interaction.user.id}:`, error.message);
+        }
+        presence = interaction.guild.presences.cache.get(interaction.user.id) ?? presence;
+        presenceCheck = checkCustomStatus(presence, config.statusPhrase);
     }
-
-    const presence = interaction.guild.presences.cache.get(interaction.user.id);
-    const presenceCheck = checkCustomStatus(presence, config.statusPhrase);
     const passed = presenceCheck === 'verified';
     db.prepare(`
         INSERT INTO status_attempts (guild_id, user_id, attempted_at, passed, presence_revision)

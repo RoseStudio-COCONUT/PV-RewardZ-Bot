@@ -99,6 +99,7 @@ test('cstatus grants Tier 1 and synchronizes its existing role when the exact li
         },
         send: async () => {},
     };
+    let presenceFetchCount = 0;
     const guild = {
         id: config.guildId,
         presences: { cache: new Map() },
@@ -106,6 +107,7 @@ test('cstatus grants Tier 1 and synchronizes its existing role when the exact li
         members: {
             cache: new Map([[userId, member]]),
             fetch: async options => {
+                presenceFetchCount += 1;
                 guild.presenceFetchOptions = options;
                 guild.presences.cache.set(userId, {
                     status: 'online',
@@ -132,6 +134,11 @@ test('cstatus grants Tier 1 and synchronizes its existing role when the exact li
         withPresences: true,
         time: 5_000,
     });
+    const cachedRetry = makeInteraction(config);
+    cachedRetry.guild = guild;
+    await handleInteraction(cachedRetry, db, config);
+    assert.match(cachedRetry.response.content, /Custom status verified/);
+    assert.equal(presenceFetchCount, 1);
     assert.equal(db.prepare(`
         SELECT COUNT(*) AS count FROM status_verifications WHERE guild_id = ? AND user_id = ?
     `).get(config.guildId, userId).count, 1);
