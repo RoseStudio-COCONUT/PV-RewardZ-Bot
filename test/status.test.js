@@ -135,3 +135,24 @@ test('cstatus grants Tier 1 and synchronizes its existing role when the exact li
         SELECT COUNT(*) AS count FROM status_verifications WHERE guild_id = ? AND user_id = ?
     `).get(config.guildId, userId).count, 1);
 });
+
+test('cstatus reports the activity types Discord actually supplied without exposing activity text', async t => {
+    const directory = mkdtempSync(join(tmpdir(), 'pv-rewardz-test-'));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const db = openDatabase(join(directory, 'tiers.sqlite'));
+    t.after(() => db.close());
+    const config = readBaseConfig({});
+    const interaction = makeInteraction(config);
+    interaction.guild.presences.cache.set(interaction.user.id, {
+        status: 'online',
+        activities: [{ type: 0, name: 'Private game activity' }],
+    });
+
+    await handleInteraction(interaction, db, config);
+
+    assert.match(interaction.response.content, /presence \*\*online\*\*; activities \*\*Playing\*\*/);
+    assert.doesNotMatch(interaction.response.content, /Private game activity/);
+    assert.equal(db.prepare(`
+        SELECT COUNT(*) AS count FROM status_verifications WHERE guild_id = ? AND user_id = ?
+    `).get(config.guildId, interaction.user.id).count, 0);
+});

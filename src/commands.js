@@ -63,6 +63,22 @@ function command(name, description) {
     return new SlashCommandBuilder().setName(name).setDescription(description);
 }
 
+function describePresenceActivities(presence) {
+    if (!Array.isArray(presence?.activities)) return 'activity data unavailable';
+    const typeNames = {
+        0: 'Playing',
+        1: 'Streaming',
+        2: 'Listening',
+        3: 'Watching',
+        4: 'Custom Status',
+        5: 'Competing',
+    };
+    const names = [...new Set(presence.activities.map(activity =>
+        typeNames[activity.type] ?? `activity type ${activity.type}`,
+    ))];
+    return names.length > 0 ? names.join(', ') : 'none';
+}
+
 function createAdminCommand() {
     const builder = command('tieradmin', 'Manage member tier qualifications and configuration');
     builder.addSubcommand(sub => sub
@@ -357,7 +373,10 @@ async function handleStatus(interaction, db, baseConfig) {
             custom_status_missing: 'I can see your presence, but Discord did not include a Custom Status activity. Set this in Discord’s Custom Status control; About Me, your username, and your profile bio do not count.',
             custom_status_mismatch: 'I can see a Custom Status activity, but its text does not exactly match the required phrase. Matching ignores letter case, but not extra or missing characters.',
         }[presenceCheck] ?? 'Discord did not provide a verifiable Custom Status activity.';
-        await respond(interaction, `${explanation}\n\nRequired Custom Status:\n\`${config.statusPhrase}\``);
+        const received = presenceCheck === 'custom_status_missing'
+            ? `\n\nDiscord data received: presence **${presence.status}**; activities **${describePresenceActivities(presence)}**.`
+            : '';
+        await respond(interaction, `${explanation}${received}\n\nRequired Custom Status:\n\`${config.statusPhrase}\``);
         return;
     }
 
